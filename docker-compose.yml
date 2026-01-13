@@ -1,0 +1,79 @@
+services:
+  db:
+    image: postgres:18-alpine
+    container_name: school_mgmt_db
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: school_mgmt
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./seed_db/tables.sql:/docker-entrypoint-initdb.d/01-tables.sql
+      - ./seed_db/seed-db.sql:/docker-entrypoint-initdb.d/02-seed-db.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - school_network
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: school_mgmt_backend
+    env_file:
+      - ./backend/.env
+    environment:
+      PORT: ${PORT:-5007}
+      DATABASE_URL: postgresql://postgres:postgres@db:5432/school_mgmt
+    ports:
+      - "5007:5007"
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - school_network
+    restart: unless-stopped
+  go-service:
+    build:
+      context: ./go-service
+      dockerfile: Dockerfile
+    container_name: school_mgmt_go_service
+    env_file:
+      - ./go-service/.env
+    environment:
+      PORT: ${PORT:-8080}
+      BACKEND_API_URL: ${BACKEND_API_URL:-http://backend:5007}
+    ports:
+      - "8080:8080"
+    depends_on:
+      - backend
+    networks:
+      - school_network
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: school_mgmt_frontend
+    env_file:
+      - ./frontend/.env
+    ports:
+      - "5173:5173"
+    depends_on:
+      - backend
+    networks:
+      - school_network
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+
+networks:
+  school_network:
+    driver: bridge
