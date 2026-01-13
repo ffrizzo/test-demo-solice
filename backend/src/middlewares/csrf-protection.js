@@ -2,6 +2,14 @@ const { env } = require("../config");
 const { ApiError, verifyToken, generateCsrfHmacHash } = require("../utils");
 
 const csrfProtection = (req, res, next) => {
+  // Skip CSRF protection for service-to-service calls using Bearer tokens
+  // CSRF protection is only needed for cookie-based authentication (browser clients)
+  const authHeader = req.headers["authorization"];
+  if (authHeader && authHeader.startsWith("Bearer ")) {
+    return next();
+  }
+
+  // For cookie-based authentication, enforce CSRF protection
   const csrfToken = req.headers["x-csrf-token"];
   const accessToken = req.cookies.accessToken;
 
